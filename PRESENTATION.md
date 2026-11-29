@@ -1,6 +1,6 @@
 # Guida completa per la presentazione PowerPoint
 
-Questa guida descrive una presentazione di **5 slide e 5 minuti** per il progetto Inventory and Profitability Simulator. Contiene struttura, testo da inserire nelle slide, indicazioni per grafici e schermate, copione con tempi e sequenza per la demo. Il mazzo va realizzato in PowerPoint e salvato come `Inventory_Profitability_Simulator.pptx`.
+Copione e sequenza della demo per le cinque slide di `Inventory_Profitability_Simulator.pptx`. Durata totale: cinque minuti.
 
 ## 1. Preparazione
 
@@ -8,12 +8,14 @@ Questa guida descrive una presentazione di **5 slide e 5 minuti** per il progett
 
 Apri PowerPoint e prepara anche un terminale con la cartella del progetto come directory corrente. I risultati mostrati sotto provengono dalla configurazione `inventory_student_sample_files/config/storage.toml`, seed 2026, 60 giorni e capacità di 300 unità.
 
-La pipeline e la demo riproducibile sono:
+Dopo aver attivato l’ambiente dal README, usa questi comandi dalla cartella del progetto. Per mostrare il primo e il secondo import in aula, parti da un database vuoto, impostando in TOML un nuovo percorso per `files.database` se serve.
 
 ```sh
-.venv/bin/python -m inventory_simulator --config inventory_student_sample_files/config/storage.toml import
-.venv/bin/python -m inventory_simulator --config inventory_student_sample_files/config/storage.toml summary
-.venv/bin/python -m inventory_simulator --config inventory_student_sample_files/config/storage.toml run
+CONFIG=inventory_student_sample_files/config/storage.toml
+python -m inventory_simulator --config "$CONFIG" import
+python -m inventory_simulator --config "$CONFIG" import
+python -m inventory_simulator --config "$CONFIG" summary
+python -m inventory_simulator --config "$CONFIG" run
 ```
 
 Prima della presentazione esegui i comandi, poi apri questi due file in un editor o foglio di calcolo:
@@ -113,7 +115,7 @@ In un angolo scrivi il percorso dei risultati:
 **Sequenza demo a schermo:**
 
 1. Mostra il comando `import` e il messaggio `Validation passed. Imported 8 products; 720 new sales rows, 0 already stored.` Rilancialo una seconda volta: `0 new sales rows, 720 already stored` dimostra che l’import non duplica i dati.
-2. Mostra il comando `summary` e i tre ricavi per categoria: Accessories €2.697,00; Office €1.996,10; Stationery €3.452,50.
+2. Mostra il comando `summary` e i tre ricavi per categoria: Accessories €2.697,00, Office €1.996,10 e Stationery €3.452,50.
 3. Mostra `policy_comparison.csv` e indica le quattro righe di scenario.
 4. Mostra `report.txt` per leggere la raccomandazione e una limitazione.
 
@@ -121,7 +123,7 @@ Se non è possibile fare una demo dal vivo, prepara prima screenshot leggibili d
 
 **Copione (circa 70 secondi):**
 
-> Eseguiamo la pipeline dalla configurazione storage. L’importazione conferma 8 prodotti e 720 righe, cioè 90 giorni completi per ciascun prodotto. Il riepilogo SQL mostra i ricavi storici per categoria. Il comando run confronta due politiche e due regole di assegnazione dello spazio, salvando i risultati giornalieri, i confronti e un report leggibile. Nel CSV ogni scenario ha ricavi, costo del venduto, costi di magazzino, risultato operativo, unità perse, livello di servizio e scorte finali. Le vendite perse sono domanda che non viene recuperata nei giorni successivi.
+> Eseguiamo la pipeline dalla configurazione storage. L’importazione conferma 8 prodotti e 720 righe, cioè 90 giorni completi per ciascun prodotto. Il riepilogo SQL mostra i ricavi storici per categoria. Il comando run confronta due politiche e due regole di assegnazione dello spazio, salvando i risultati giornalieri, i confronti e un report leggibile. Nel CSV ogni scenario ha ricavi, costo del venduto, costi di magazzino, risultato operativo, unità perse, livello di servizio e scorte finali. Le vendite perse sono domanda che non viene recuperata nei giorni successivi. La suite conta 62 test.
 
 ### Slide 4 — Confronto dei risultati
 
@@ -142,7 +144,9 @@ Se non è possibile fare una demo dal vivo, prepara prima screenshot leggibili d
 
 Sotto il grafico aggiungi:
 
-> Migliore nello scenario: order up to + ID crescente · vendite perse: 15 su 2.655 unità di domanda · fulfilment: 99,44%
+> Migliore per risultato operativo: order up to + ID crescente · vendite perse: 15 su 2.655 unità · fulfilment: 99,44%
+>
+> Fixed quantity + ID crescente guadagna €4,52 in meno e perde solo 9 unità.
 
 E una nota visibile:
 
@@ -150,7 +154,7 @@ E una nota visibile:
 
 **Copione (circa 50 secondi):**
 
-> Nello scenario simulato, order up to con allocazione per ID crescente raggiunge il risultato operativo più alto, 2.775 euro, con 15 unità di domanda perse e un fulfilment del 99,44%. La strategia fixed quantity con ID crescente è molto vicina, a 2.770 euro. L’allocazione per margine decrescente non è sempre migliore: in questo caso assegna capacità in modo da aumentare le vendite perse e abbassare il risultato operativo. La raccomandazione è quindi limitata a questi parametri e a questo seed; non affermiamo che sia la politica migliore in generale.
+> Nello scenario simulato, order up to con allocazione per ID crescente raggiunge il risultato operativo più alto, 2.775 euro, con 15 unità di domanda perse e un fulfilment del 99,44%. Fixed quantity con ID crescente ha prodotto €4,52 in meno di risultato operativo e ha perso solo 9 unità, contro 15. Con questo seed, l’allocazione per margine ha aumentato le vendite perse e ridotto il risultato operativo per entrambe le politiche. La raccomandazione è quindi limitata a questi parametri e a questo seed; non affermiamo che sia la politica migliore in generale.
 
 ### Slide 5 — Ipotesi e limiti
 

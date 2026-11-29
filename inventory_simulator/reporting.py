@@ -37,7 +37,7 @@ def write_csv(
     """
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as stream:
-        if not rows:
+        if not rows and columns is None:
             return
         writer = csv.DictWriter(stream, fieldnames=columns or list(rows[0]))
         writer.writeheader()
@@ -56,7 +56,8 @@ def write_validation_report(
             "Checks: required columns; unique, non-empty product ids; positive costs and",
             "prices with at most two decimals; non-negative integer stock and units;",
             "YYYY-MM-DD dates; known products; one row per product and day; a complete,",
-            "consecutive history of at least 30 days; no conflicts with sales already stored;",
+            "consecutive history of at least 30 days; all stored sales covered by the file",
+            "without changes to their quantities;",
             "initial stock within storage capacity (storage extension only).",
         ]
     lines.append("")
@@ -78,7 +79,7 @@ def _eur(cents: int) -> str:
 
 
 def build_report(settings: Settings, window, categories: list, shop_rows: list,
-                 product_rows: list, saved: list) -> str:
+                 product_rows: list) -> str:
     """Return the text of report.txt."""
     storage = settings.extension == "storage"
     lines = [
@@ -139,21 +140,16 @@ def build_report(settings: Settings, window, categories: list, shop_rows: list,
         "- Unmet demand is lost for good; customers do not come back the next day.",
         "",
         "6. LIMITATIONS",
-        "- The comparison uses one 60-day demand path from one seed. Small gaps between",
-        "  scenarios can change sign with another seed; we do not measure that uncertainty.",
+        f"- The comparison uses one {settings.days}-day demand path from one seed.",
+        "  Small gaps between scenarios can change sign with another seed.",
         "- If past stockouts did happen, historical sales understate demand and the policies",
         "  look better than they would be.",
         "- Poisson demand with a constant mean has no trend, weekly pattern or seasonality,",
         "  and treats products as independent.",
         "- Historical revenue uses today's catalogue prices for the whole history.",
-        "",
-        "7. SAVED RUNS IN THE DATABASE (all configurations)",
     ]
-    for row in saved:
-        lines.append(f"   {row['run_id']:<55} {_eur(row['operating_result_cents']):>14}  "
-                     f"lost {row['lost_sales']}")
-    lines += ["", "Running the same command again replaces these runs (same run_id) and",
-              "overwrites the files in the output folder; it never appends duplicates."]
+    lines += ["", "Use the runs command to see all saved runs. Reusing a configuration name",
+              "and seed replaces matching run IDs and overwrites this comparison's output files."]
     return "\n".join(lines) + "\n"
 
 
@@ -189,9 +185,8 @@ def _storage_comparison(shop_rows: list, product_rows: list) -> list[str]:
             margin_rule_lost_more = False
     if margin_rule_lost_more:
         lines += [
-            "Giving space to the highest unit margin first favours expensive, slow-moving",
-            "products. When space is short, the cheap high-volume products lose sales instead,",
-            "and their many small margins add up to more than the few large ones.",
+            "In this comparison, allocating space by unit margin lost more units than",
+            "allocating by product ID for both replenishment policies.",
         ]
     return lines
 
@@ -214,6 +209,11 @@ def _recommendation(shop_rows: list, policies: dict) -> list[str]:
             f"The next best, {runner_up['policy']} / {runner_up['allocation_rule']}, "
             f"made {_eur(gap)} less."
         )
+        if runner_up["lost_sales"] < best["lost_sales"]:
+            lines.append(
+                f"It also lost fewer units of demand ({runner_up['lost_sales']} "
+                f"versus {best['lost_sales']})."
+            )
         if gap < 0.01 * abs(best["operating_result_cents"]):
             lines.append(
                 "That gap is under 1% of the operating result, so on one seed the two are "

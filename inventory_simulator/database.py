@@ -84,7 +84,7 @@ def connect(path: Path) -> sqlite3.Connection:
 
 
 def find_conflicts(connection: sqlite3.Connection, sales: list[SaleRecord]) -> list[str]:
-    """Sales rows that already exist in the database with a different quantity."""
+    """Reject conflicts or stored sales outside the configured history."""
     stored = {
         (row["sale_date"], row["product_id"]): row["units_sold"]
         for row in connection.execute(
@@ -92,6 +92,15 @@ def find_conflicts(connection: sqlite3.Connection, sales: list[SaleRecord]) -> l
         )
     }
     conflicts = []
+    incoming = {(sale.sale_date, sale.product_id) for sale in sales}
+    extra = stored.keys() - incoming
+    if extra:
+        day, product_id = min(extra)
+        conflicts.append(
+            f"historical_sales: the database contains {len(extra)} row(s) outside the "
+            f"configured file (first: {product_id} on {day}); use a different database "
+            "or supply a complete history that includes the stored rows"
+        )
     for sale in sales:
         old = stored.get((sale.sale_date, sale.product_id))
         if old is not None and old != sale.units_sold:
@@ -105,34 +114,32 @@ def find_conflicts(connection: sqlite3.Connection, sales: list[SaleRecord]) -> l
 def import_records(
     connection: sqlite3.Connection, products: list[ProductRecord], sales: list[SaleRecord]
 ) -> int:
-    """Store validated products and sales in one transaction. Returns new sales rows.
+    """Store validated products and sales inside the caller’s transaction.
 
     Products already in the database are updated to the values in the file (the
     catalogue file is the current price list). Sales rows that are already stored
     are skipped, so importing the same file twice adds nothing.
     """
-    with connection:
-        # An upsert, not INSERT OR REPLACE: REPLACE deletes the old row first,
-        # which the foreign key from historical_sales would not allow.
-        connection.executemany(
-            """
-            INSERT INTO products (product_id, name, category, purchase_cost_cents,
-                                  selling_price_cents, initial_stock)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (product_id) DO UPDATE SET
-                name = excluded.name,
-                category = excluded.category,
-                purchase_cost_cents = excluded.purchase_cost_cents,
-                selling_price_cents = excluded.selling_price_cents,
-                initial_stock = excluded.initial_stock
-            """,
-            products,
-        )
-        cursor = connection.executemany(
-            "INSERT OR IGNORE INTO historical_sales (sale_date, product_id, units_sold) "
-            "VALUES (?, ?, ?)",
-            sales,
-        )
+    # Update the existing catalogue row in place so sales keep their product link.
+    connection.executemany(
+        """
+        INSERT INTO products (product_id, name, category, purchase_cost_cents,
+                              selling_price_cents, initial_stock)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (product_id) DO UPDATE SET
+            name = excluded.name,
+            category = excluded.category,
+            purchase_cost_cents = excluded.purchase_cost_cents,
+            selling_price_cents = excluded.selling_price_cents,
+            initial_stock = excluded.initial_stock
+        """,
+        products,
+    )
+    cursor = connection.executemany(
+        "INSERT OR IGNORE INTO historical_sales (sale_date, product_id, units_sold) "
+        "VALUES (?, ?, ?)",
+        sales,
+    )
     return cursor.rowcount
 
 
@@ -297,8 +304,9 @@ _RESULT_COLUMNS = """
 """
 
 
-def shop_results(connection: sqlite3.Connection, scenario: str) -> list[sqlite3.Row]:
-    """One row per run of a scenario, with totals over all products and days."""
+def shop_results(connection: sqlite3.Connection, run_ids: list[str]) -> list[sqlite3.Row]:
+    """One row per requested run, with totals over all products and days."""
+    placeholders = ", ".join("?" for _ in run_ids)
     return connection.execute(
         f"""
         SELECT r.run_id, r.policy, r.policy_parameters, r.allocation_rule,
@@ -306,16 +314,17 @@ def shop_results(connection: sqlite3.Connection, scenario: str) -> list[sqlite3.
         FROM simulation_runs AS r
         JOIN daily_results AS d ON d.run_id = r.run_id
         JOIN products AS p ON p.product_id = d.product_id
-        WHERE r.scenario = ?
+        WHERE r.run_id IN ({placeholders})
         GROUP BY r.run_id
         ORDER BY r.policy, r.allocation_rule
         """,
-        (scenario,),
+        run_ids,
     ).fetchall()
 
 
-def product_results(connection: sqlite3.Connection, scenario: str) -> list[sqlite3.Row]:
+def product_results(connection: sqlite3.Connection, run_ids: list[str]) -> list[sqlite3.Row]:
     """One row per run and product."""
+    placeholders = ", ".join("?" for _ in run_ids)
     return connection.execute(
         f"""
         SELECT r.run_id, r.policy, r.allocation_rule, d.product_id,
@@ -323,17 +332,19 @@ def product_results(connection: sqlite3.Connection, scenario: str) -> list[sqlit
         FROM simulation_runs AS r
         JOIN daily_results AS d ON d.run_id = r.run_id
         JOIN products AS p ON p.product_id = d.product_id
-        WHERE r.scenario = ?
+        WHERE r.run_id IN ({placeholders})
         GROUP BY r.run_id, d.product_id
         ORDER BY r.policy, r.allocation_rule, d.product_id
         """,
-        (scenario,),
+        run_ids,
     ).fetchall()
 
 
-def daily_results(connection: sqlite3.Connection, scenario: str) -> list[sqlite3.Row]:
+def daily_results(connection: sqlite3.Connection, run_ids: list[str]) -> list[sqlite3.Row]:
+    """Daily records for the requested runs."""
+    placeholders = ", ".join("?" for _ in run_ids)
     return connection.execute(
-        """
+        f"""
         SELECT r.run_id, r.policy, r.allocation_rule, r.seed, d.day, d.product_id,
                d.stock_start, d.demand, d.units_sold, d.lost_sales, d.stock_end,
                d.order_quantity, d.revenue_cents, d.cogs_cents,
@@ -343,10 +354,10 @@ def daily_results(connection: sqlite3.Connection, scenario: str) -> list[sqlite3
                    AS operating_result_cents
         FROM daily_results AS d
         JOIN simulation_runs AS r ON r.run_id = d.run_id
-        WHERE r.scenario = ?
+        WHERE r.run_id IN ({placeholders})
         ORDER BY r.policy, r.allocation_rule, d.day, d.product_id
         """,
-        (scenario,),
+        run_ids,
     ).fetchall()
 
 

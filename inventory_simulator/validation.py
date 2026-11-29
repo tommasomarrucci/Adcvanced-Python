@@ -89,12 +89,20 @@ def read_csv_rows(path: Path, columns: list[str]) -> list[dict[str, str]]:
     Raises FileNotFoundError if the file is missing and ValueError if a column is missing.
     """
     with path.open(newline="", encoding="utf-8-sig") as stream:
-        reader = csv.DictReader(stream)
-        header = reader.fieldnames or []
-        missing = [column for column in columns if column not in header]
-        if missing:
-            raise ValueError(f"missing column(s): {', '.join(missing)}")
-        return list(reader)
+        reader = csv.DictReader(stream, strict=True)
+        try:
+            header = reader.fieldnames or []
+            seen = set()
+            for column in header:
+                if column in seen:
+                    raise ValueError(f"duplicate column name: {column!r}")
+                seen.add(column)
+            missing = [column for column in columns if column not in seen]
+            if missing:
+                raise ValueError(f"missing column(s): {', '.join(missing)}")
+            return list(reader)
+        except csv.Error as error:
+            raise ValueError(f"malformed CSV near line {reader.reader.line_num}: {error}") from error
 
 
 def validate_products(rows: list[dict[str, str]]) -> tuple[list[ProductRecord], list[str]]:

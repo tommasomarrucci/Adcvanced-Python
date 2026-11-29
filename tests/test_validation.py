@@ -154,6 +154,22 @@ def test_duplicate_product_and_empty_catalogue():
         assert [p for p in problems if "no data rows" in p], problems
 
 
+def test_duplicate_csv_heading_and_unclosed_quote_are_rejected():
+    with TemporaryDirectory() as name:
+        products = Path(name) / "products.csv"
+        header = ",".join(PRODUCT_COLUMNS)
+
+        products.write_text(header + "\nP001,\"Notebook,Stationery,1.20,2.50,40\n",
+                            encoding="utf-8")
+        problems = validate_inputs(products, SALES).problems
+        assert "malformed CSV near line 2" in problems[0]
+
+        products.write_text(header + ",initial_stock\n"
+                            + "P001,Notebook,Stationery,1.20,2.50,-1,40\n", encoding="utf-8")
+        problems = validate_inputs(products, SALES).problems
+        assert "duplicate column name: 'initial_stock'" in problems[0]
+
+
 TESTS = [
     test_counts,
     test_dates,
@@ -169,6 +185,7 @@ TESTS = [
     test_short_row_and_missing_column,
     test_missing_file_is_a_problem_not_a_crash,
     test_duplicate_product_and_empty_catalogue,
+    test_duplicate_csv_heading_and_unclosed_quote_are_rejected,
 ]
 
 if __name__ == "__main__":

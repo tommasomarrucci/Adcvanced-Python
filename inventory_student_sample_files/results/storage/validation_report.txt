@@ -7,7 +7,8 @@ Sales file:    /Users/tommasomarrucci/Desktop/BOCCONI/3rd year/Advanced Python/P
 Checks: required columns; unique, non-empty product ids; positive costs and
 prices with at most two decimals; non-negative integer stock and units;
 YYYY-MM-DD dates; known products; one row per product and day; a complete,
-consecutive history of at least 30 days; no conflicts with sales already stored;
+consecutive history of at least 30 days; all stored sales covered by the file
+without changes to their quantities;
 initial stock within storage capacity (storage extension only).
 
 No problems found.

@@ -10,7 +10,8 @@ compare two rules for sharing the free space between product orders.
 ## Requirements
 
 - Python 3.11 or newer (we use `tomllib`). Tested with Python 3.14.7.
-- NumPy (tested with 2.5.4; anything from 1.26 works). Everything else is the standard library.
+- NumPy 1.26 or later, below 3. The submitted results were generated with NumPy 2.5.4.
+  Use the same Python and NumPy versions to reproduce the demo exactly.
 
 ```sh
 python3 -m venv .venv
@@ -80,12 +81,15 @@ supplied broken examples; the tests check that each one is rejected for the righ
 - Importing the same files again adds nothing: a sales row already stored with the same
   value is skipped. Products already in the database are updated to the values in the file.
 - If a sales row is already stored with a **different** quantity, the import is refused
-  and the conflict is listed in the validation report. History is not overwritten
-  silently; delete the database file to start again from different data.
+  and the conflict is listed in the validation report. The import also refuses a file
+  that omits a stored product-date pair. To use a different catalogue and history,
+  set `files.database` in the TOML file to a new database path.
 - Every run has a readable id, for example
-  `storage-seed2026-order_up_to-unit_margin_descending`. Running again with the same
-  configuration and seed **replaces** those runs in the database and **overwrites** the
-  output files. Changing the seed or using another config file creates new runs.
+  `storage-seed2026-order_up_to-unit_margin_descending`. Reusing the same configuration
+  filename stem and seed **replaces** matching run IDs, even if other settings change.
+  Use a different stem or seed to keep a comparison in the database. Each `run`
+  overwrites the comparison files with the current results. Use `runs` to see all saved
+  runs, or give each TOML file a different output directory to keep its files.
 
 ## Output files
 
@@ -112,9 +116,8 @@ Each test is a plain function that uses `assert`, as in the course exercises; th
 script runs them all and prints `ok` or `FAIL` for each. A single file can be run on its
 own too, for example `python -m tests.test_simulation`.
 
-58 tests: a 4-day example calculated by hand, stock conservation, non-negative stock,
+62 tests cover a 4-day example calculated by hand, stock conservation, non-negative stock,
 the next-morning arrival of orders, storage capacity on every day and at its boundary,
-reproducibility, every invalid sample file, invalid configurations, repeated and
-conflicting imports, a product with no demand, and agreement between the SQL totals and
-the NumPy engine, and the parsing of the command line. The tests use temporary folders and
-never touch the submitted database.
+reproducibility, invalid CSV and TOML files, repeated and incompatible imports,
+a product with no demand, agreement between SQL totals and the NumPy engine, and export
+isolation when the seed and horizon change. The tests write to temporary folders.

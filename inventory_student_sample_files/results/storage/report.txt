@@ -35,14 +35,14 @@ order_up_to:
    product_id_ascending    operating EUR 2775.00, lost 15 units (most: P002, 15)
    unit_margin_descending  operating EUR 2710.84, lost 171 units (most: P003, 115)
    -> product_id_ascending is better by EUR 64.16.
-Giving space to the highest unit margin first favours expensive, slow-moving
-products. When space is short, the cheap high-volume products lose sales instead,
-and their many small margins add up to more than the few large ones.
+In this comparison, allocating space by unit margin lost more units than
+allocating by product ID for both replenishment policies.
 
 4. RECOMMENDATION
 Use order_up_to(threshold=20, target=60) with the product_id_ascending rule.
 It had the highest operating result, EUR 2775.00, with 99.44% of demand served and 15 units lost.
 The next best, fixed_quantity / product_id_ascending, made EUR 4.52 less.
+It also lost fewer units of demand (9 versus 15).
 That gap is under 1% of the operating result, so on one seed the two are practically tied; we would test more seeds before choosing between them.
 This is a result for this simulated demand, not a forecast.
 
@@ -54,19 +54,13 @@ This is a result for this simulated demand, not a forecast.
 - Unmet demand is lost for good; customers do not come back the next day.
 
 6. LIMITATIONS
-- The comparison uses one 60-day demand path from one seed. Small gaps between
-  scenarios can change sign with another seed; we do not measure that uncertainty.
+- The comparison uses one 60-day demand path from one seed.
+  Small gaps between scenarios can change sign with another seed.
 - If past stockouts did happen, historical sales understate demand and the policies
   look better than they would be.
 - Poisson demand with a constant mean has no trend, weekly pattern or seasonality,
   and treats products as independent.
 - Historical revenue uses today's catalogue prices for the whole history.
 
-7. SAVED RUNS IN THE DATABASE (all configurations)
-   storage-seed2026-fixed_quantity-product_id_ascending       EUR 2770.48  lost 9
-   storage-seed2026-fixed_quantity-unit_margin_descending     EUR 2738.36  lost 90
-   storage-seed2026-order_up_to-product_id_ascending          EUR 2775.00  lost 15
-   storage-seed2026-order_up_to-unit_margin_descending        EUR 2710.84  lost 171
-
-Running the same command again replaces these runs (same run_id) and
-overwrites the files in the output folder; it never appends duplicates.
+Use the runs command to see all saved runs. Reusing a configuration name
+and seed replaces matching run IDs and overwrites this comparison's output files.

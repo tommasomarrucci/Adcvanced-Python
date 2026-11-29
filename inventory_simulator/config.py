@@ -65,7 +65,8 @@ def load_config(path: str | Path) -> Settings:
 
     # Check the extension first: a promotion config should be told that the
     # extension is not implemented, not that [promotion] is an unknown section.
-    extension = _table(data, "extension", SECTION_KEYS["extension"])["selected"]
+    extension = _text(_table(data, "extension", SECTION_KEYS["extension"]),
+                      "extension", "selected")
     if extension not in SUPPORTED_EXTENSIONS:
         raise ConfigError(
             f"[extension] selected = {extension!r} is not implemented; "

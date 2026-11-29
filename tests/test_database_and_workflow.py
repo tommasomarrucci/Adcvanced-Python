@@ -2,6 +2,7 @@
 
 import csv
 import sqlite3
+from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -77,6 +78,29 @@ def test_invalid_input_writes_report_and_imports_nothing():
         report = read_output(settings, "validation_report.txt")
     assert report.startswith("VALIDATION FAILED")
     assert "P001 on 2026-01-01" in report
+
+
+def test_unrelated_history_is_rejected_before_simulation():
+    with TemporaryDirectory() as name:
+        folder = Path(name)
+        config = write_config(folder)
+        settings = load_config(config)
+        connection = database.connect(settings.database_path)
+        try:
+            workflow.import_inputs(connection, settings)
+            first_day = date(2027, 1, 1)
+            rows = [[(first_day + timedelta(days=day)).isoformat(), "P001", 1]
+                    for day in range(30)]
+            sales = write_csv(folder / "sales.csv", SALES_COLUMNS, rows)
+            products = write_csv(folder / "products.csv", PRODUCT_COLUMNS,
+                                 [["P001", "Notebook", "Stationery", "1.20", "2.50", 40]])
+            config = write_config(folder, sales=sales.as_posix(), products=products.as_posix())
+            assert main(["--config", str(config), "run"]) == 1
+            assert database.count_rows(connection, "historical_sales") == 720
+            assert database.count_rows(connection, "simulation_runs") == 0
+            assert "outside the configured file" in read_output(settings, "validation_report.txt")
+        finally:
+            connection.close()
 
 
 def test_schema_constraints_reject_bad_rows():
@@ -188,15 +212,40 @@ def test_every_policy_sees_the_same_demand():
     assert different == 0
 
 
+def test_exports_only_the_current_comparison():
+    with TemporaryDirectory() as name:
+        folder = Path(name)
+        config = write_config(folder)
+        assert main(["--config", str(config), "run"]) == 0
+        config = write_config(folder, seed=42, days=10)
+        assert main(["--config", str(config), "run"]) == 0
+        settings = load_config(config)
+        for name, count in (("policy_comparison.csv", 4), ("product_comparison.csv", 32),
+                            ("daily_simulation.csv", 320)):
+            rows = read_csv(settings.output_dir / name)
+            assert len(rows) == count
+            assert all("-seed42-" in row["run_id"] for row in rows)
+        report = read_output(settings, "report.txt")
+        assert "10-day demand path" in report
+        assert "seed2026" not in report
+        assert "EUR 2775.00" not in report
+        connection = database.connect(settings.database_path)
+        try:
+            assert {row["seed"] for row in database.saved_runs(connection)} == {42, 2026}
+        finally:
+            connection.close()
+
+
 def test_sql_totals_match_the_numpy_engine():
     with TemporaryDirectory() as name:
         settings = load_config(write_config(Path(name), extension=""))
         connection = database.connect(settings.database_path)
         try:
-            workflow.run_comparison(connection, settings)
+            summary = workflow.run_comparison(connection, settings)
             catalogue = workflow.load_catalogue(connection)
             demand = generate_demand(catalogue.mean_demand, settings.days, settings.seed)
-            rows = database.shop_results(connection, "test")
+            rows = database.shop_results(connection, summary.run_ids)
+            assert len(rows) == len(settings.policies)
             for policy, row in zip(settings.policies, rows):
                 result = simulate(catalogue, demand, policy, settings.holding_cost_cents,
                                   settings.order_cost_cents)
@@ -248,7 +297,28 @@ def test_invalid_input_stops_the_run():
 
 
 def test_invalid_config_exit_code():
-    assert main(["--config", str(VALIDATION / "invalid_config.toml"), "run"]) == 2
+    with TemporaryDirectory() as name:
+        folder = Path(name)
+        invalid = (VALIDATION / "invalid_config.toml").read_text(encoding="utf-8")
+        config = folder / "invalid.toml"
+        config.write_text(invalid.replace("../results/invalid", "results"), encoding="utf-8")
+        assert main(["--config", str(config), "run"]) == 2
+        assert "days must be positive" in (folder / "results/validation_report.txt").read_text(
+            encoding="utf-8"
+        )
+
+
+def test_extension_with_wrong_type_writes_validation_report():
+    with TemporaryDirectory() as name:
+        folder = Path(name)
+        config = write_config(folder)
+        valid = config.read_text(encoding="utf-8")
+        config.write_text(valid.replace('selected = "storage"', "selected = []"),
+                          encoding="utf-8")
+        assert main(["--config", str(config), "run"]) == 2
+        report = (folder / "results/validation_report.txt").read_text(encoding="utf-8")
+        assert "VALIDATION FAILED" in report
+        assert "selected must be a string" in report
 
 
 # --- command line --------------------------------------------------------------------
@@ -282,15 +352,18 @@ TESTS = [
     test_importing_twice_adds_nothing,
     test_conflicting_reimport_is_rejected_and_changes_nothing,
     test_invalid_input_writes_report_and_imports_nothing,
+    test_unrelated_history_is_rejected_before_simulation,
     test_schema_constraints_reject_bad_rows,
     test_sql_summaries,
     test_full_run_writes_every_output_and_is_reproducible,
     test_every_policy_sees_the_same_demand,
+    test_exports_only_the_current_comparison,
     test_sql_totals_match_the_numpy_engine,
     test_core_config_runs_without_allocation_rules,
     test_product_without_demand_has_no_fulfilment_rate,
     test_invalid_input_stops_the_run,
     test_invalid_config_exit_code,
+    test_extension_with_wrong_type_writes_validation_report,
     test_command_line_words_become_a_dictionary,
     test_bad_command_lines,
 ]

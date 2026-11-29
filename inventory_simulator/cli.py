@@ -57,7 +57,7 @@ def cmd_run(connection: sqlite3.Connection, settings: Settings, arguments: dict)
     summary = workflow.run_comparison(connection, settings)
     print(f"Simulated {len(summary.run_ids)} scenario(s) over {settings.days} days "
           f"(seed {settings.seed}).")
-    for row in database.shop_results(connection, settings.scenario):
+    for row in database.shop_results(connection, summary.run_ids):
         print(f"  {row['policy']:<15} {row['allocation_rule']:<23} "
               f"operating result EUR {format_eur(row['operating_result_cents']):>9}, "
               f"lost {row['lost_sales']} units")

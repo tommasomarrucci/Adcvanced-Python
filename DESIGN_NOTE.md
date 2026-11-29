@@ -56,13 +56,17 @@ inherits from `ValueError`.
 | `simulation_runs` | `run_id` | policy and its parameters, allocation rule, capacity, seed, days, RNG method, NumPy version, the full effective configuration as text |
 | `daily_results` | (`run_id`, `day`, `product_id`) | foreign keys to both tables, `ON DELETE CASCADE` from runs; `CHECK (units_sold + lost_sales = demand)` and `CHECK (stock_end = stock_start - units_sold)` |
 
-All values go through `?` or `:name` parameters. Imports and the saving of a whole
-comparison each run in a single transaction (`with connection:`), so a failure leaves
-nothing half-written. Connections are closed with `connection.close()` in a `finally`
-block, so they are closed even after an error. The required
-summaries are SQL queries: units and revenue by product, revenue by category (JOIN),
-best sellers in a date range (parameterised `BETWEEN`), saved runs, and the shop- and
-product-level results (`GROUP BY` over `daily_results`).
+SQL values go through `?` or `:name` parameters. The import checks the stored history
+and writes the new records in one transaction. If a stored product-date pair is missing
+from the configured CSV or has a different quantity, the import fails with a validation
+report. New datasets can use a separate database path in TOML. The comparison saves
+its runs together in a second transaction. The exports query the IDs of those runs.
+The `runs` command lists the complete history. The CLI closes the connection in a
+`finally` block.
+
+SQL computes units and revenue by product, revenue by category (`JOIN`), best
+sellers in a date range (parameterised `BETWEEN`), saved runs, and totals by shop
+and product (`GROUP BY` over `daily_results`).
 
 ## Choice of Python types
 
@@ -84,16 +88,17 @@ product-level results (`GROUP BY` over `daily_results`).
 - **Lists** keep product order fixed, so position i means the same product in every array.
 - **NumPy arrays** for everything (days x products) in the simulation.
 
-## Tools used beyond the lectures
+## Input and command-line tools
 
-We kept to what the course covered (lists, dictionaries, sets, named tuples, classes,
-exceptions, `pathlib`, `sqlite3`, NumPy, plain `assert` tests). Three standard-library
-modules were needed by the specification itself:
+The core uses course material including lists, dictionaries, sets, named tuples,
+classes, exceptions, `pathlib`, `sqlite3`, NumPy and `assert`. These standard-library
+tools handle the input formats and command line.
 
 - `tomllib`: the configuration has to be a TOML file, and this is the standard reader.
 - `csv`: reads and writes the CSV files and handles quoting correctly.
 - `datetime.date`: checks that dates are real ISO dates (2026-02-30 is rejected) and
   steps through the history day by day to find missing rows.
+- `sys.argv`: gives the CLI a list of command-line arguments.
 
 ## Modelling assumptions
 
@@ -125,37 +130,22 @@ modules were needed by the specification itself:
 
 ## AI-use statement
 
-> **Group: check this section and edit it so that it matches exactly what you did.**
+We used ChatGPT to draft an initial version of the application, documentation
+and presentation outline. We used Claude Code to help review the draft against the
+specification and adapt it to the material covered in class. The review led to
+vectorised NumPy calculations, SQL aggregation of simulation results and additional
+tests.
 
-We used ChatGPT to produce a first working version of the program, documentation and
-presentation outline. We then compared it with the course material and the
-specification, using Claude (Claude Code) to help review and restructure it. That review
-found that NumPy was only used to draw random numbers while the simulation ran on Python
-lists, that the per-product results were added up in Python instead of SQL, that
-database connections were never closed, that the saved-runs summary was computed but
-never shown, and that several required tests were missing.
-
-Example of generated output we verified: after the simulation was rewritten to work on
-whole arrays, we checked it in three ways. (1) A 4-day example worked out on paper
-(operating result EUR 6.10 for fixed quantity, EUR 5.90 for order up to) is now a test.
-(2) With the same seed, the new engine reproduces the old version's operating results
-to the cent (EUR 2770.48, 2738.36, 2775.00 and 2710.84). (3) We deliberately broke the
-code in four places (`<` changed to `<=`, orders never arriving, holding cost charged on
-start-of-day stock, `INSERT OR IGNORE` changed to `INSERT OR REPLACE`) and confirmed that
-the tests fail each time. Earlier, the group had corrected a generated defect where sales
-were not carried forward into the next day's stock.
-
-Finally, we compared the code with the lecture notebooks and asked Claude Code to replace
-the tools we had not covered in class (`argparse`, `unittest`, `typing.NamedTuple`,
-`contextlib.closing`, `json`, `Decimal`, `lambda`) with the course equivalents (a list
-from `sys.argv`, plain `assert` test functions, `collections.namedtuple`, `try/finally`
-with `connection.close()`, `str`, splitting the amount at the decimal point, named
-functions). We checked that every output file still has the same numbers to the cent.
+One example we verified was the revised simulation engine. In a four-day worked
+example, fixed quantity gives EUR 6.10 in operating result and order up to gives
+EUR 5.90. The test checks those totals as well as daily stock and orders. We also
+used Codex to review the submission and add regression tests for changing the seed
+and horizon, incompatible stored sales, and malformed CSV and TOML input.
 
 ## Contribution statement
 
-> **Group: fill this in with what each person actually wrote and reviewed.** Every
-> member needs a substantive implementation part and a review of someone else's module.
+> **Pending confirmation from the group.** Record each member’s implementation
+> and the code they reviewed before submission.
 
 | Member | Implemented | Reviewed |
 |---|---|---|

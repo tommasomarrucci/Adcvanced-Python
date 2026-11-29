@@ -43,8 +43,14 @@ def import_inputs(connection: sqlite3.Connection, settings: Settings) -> ImportS
     inputs = validate_inputs(settings.products_path, settings.sales_path,
                              settings.storage_capacity)
     problems = inputs.problems
+    new_sales = 0
     if not problems:
-        problems = database.find_conflicts(connection, inputs.sales)
+        with connection:
+            # Lock writes before checking the stored history and keep the lock through import.
+            connection.execute("BEGIN IMMEDIATE")
+            problems = database.find_conflicts(connection, inputs.sales)
+            if not problems:
+                new_sales = database.import_records(connection, inputs.products, inputs.sales)
 
     sources = [f"Configuration: {settings.config_path}",
                f"Products file: {settings.products_path}",
@@ -53,12 +59,11 @@ def import_inputs(connection: sqlite3.Connection, settings: Settings) -> ImportS
     if problems:
         raise InvalidInputError(problems, report_path)
 
-    new_sales = database.import_records(connection, inputs.products, inputs.sales)
     return ImportSummary(len(inputs.products), new_sales, len(inputs.sales) - new_sales)
 
 
 def export_historical_summary(connection: sqlite3.Connection, settings: Settings) -> Path:
-    """Write historical_summary.csv: one row per product, per category and for the shop."""
+    """Write historical_summary.csv with one row per product and per category."""
     rows = [{"level": "product", **to_output_row(row)}
             for row in database.sales_by_product(connection)]
     rows += [{"level": "category", **to_output_row(row)}
@@ -117,14 +122,15 @@ def run_comparison(connection: sqlite3.Connection, settings: Settings) -> RunSum
                 database.save_run(connection, run, catalogue.product_ids, result)
                 run_ids.append(run_id)
 
-    return RunSummary(run_ids, export_results(connection, settings))
+    return RunSummary(run_ids, export_results(connection, settings, run_ids))
 
 
-def export_results(connection: sqlite3.Connection, settings: Settings) -> list[Path]:
+def export_results(connection: sqlite3.Connection, settings: Settings,
+                   run_ids: list[str]) -> list[Path]:
     """Write the result CSV files and report.txt from what is stored in the database."""
     folder = settings.output_dir
-    shop_rows = database.shop_results(connection, settings.scenario)
-    product_rows = database.product_results(connection, settings.scenario)
+    shop_rows = database.shop_results(connection, run_ids)
+    product_rows = database.product_results(connection, run_ids)
 
     # Extension comparison: how far each scenario is behind the best one.
     comparison = []
@@ -136,7 +142,7 @@ def export_results(connection: sqlite3.Connection, settings: Settings) -> list[P
 
     tables = {
         "daily_simulation.csv": [to_output_row(row) for row in
-                                 database.daily_results(connection, settings.scenario)],
+                                 database.daily_results(connection, run_ids)],
         "policy_comparison.csv": comparison,
         "product_comparison.csv": [to_output_row(row) for row in product_rows],
     }
@@ -151,7 +157,6 @@ def export_results(connection: sqlite3.Connection, settings: Settings) -> list[P
         categories=database.sales_by_category(connection),
         shop_rows=shop_rows,
         product_rows=product_rows,
-        saved=database.saved_runs(connection),
     )
     (folder / "report.txt").write_text(report, encoding="utf-8")
     paths += [folder / "report.txt", folder / "validation_report.txt"]
