@@ -16,15 +16,15 @@ Immaginate un negozio che deve decidere ogni sera quanto riordinare. Con poca me
 
 ## 2. Data, simulation and results · 0:40–1:35
 
-Il progetto parte da due CSV e un file TOML. I CSV contengono il catalogo e le vendite giorno per giorno. Il TOML specifica percorsi, seed, orizzonte, soglie, costi e capacità. La validazione separa i record utilizzabili dagli errori. SQLite conserva i dati e calcola lo storico, mentre NumPy genera la domanda e aggiorna lo stock dei prodotti. Una classe base contiene il controllo della soglia. Le due sottoclassi rispondono alla stessa domanda del motore: quante unità richiedere dato lo stock di fine giornata? Sotto 20 unità, la prima chiede sempre 40 pezzi, la seconda chiede quanto manca per arrivare a 60. Il motore usa la stessa sequenza giornaliera per entrambe. I risultati tornano in SQLite e da lì vengono aggregati ed esportati.
+I CSV contengono catalogo e vendite. Nel TOML cambiamo soglie e costi senza toccare il codice. SQLite conserva i dati e NumPy aggiorna lo stock di tutti i prodotti nello stesso giorno. Il ciclo sui giorni resta sequenziale, perché ogni mattina dipende dagli ordini della sera prima. La classe base contiene il controllo dello stock sotto 20 unità e il motore chiama sempre `order_quantities`. Per esempio, se a fine giornata restano 12 unità, fixed quantity ne richiede 40 e order up to ne richiede 48, cioè 60 meno 12. È l’unica decisione che cambia fra le sottoclassi. L’ordine richiesto passa poi al controllo di capacità.
 
 ## 3. Data validation and SQLite · 1:35–2:35
 
-Prendiamo la vendita del 1° gennaio per il prodotto P001. Nel database la chiave è la coppia data e prodotto. La validazione controlla che il prodotto esista, che la quantità sia un intero non negativo e che quella coppia compaia una sola volta. Ogni prodotto deve coprire la stessa finestra, con una riga esplicita anche nei giorni a zero. Se la riga manca, il programma produce un report di errore e interrompe l’import. Dentro una transazione confrontiamo le quantità del file con quelle già salvate. La stessa vendita viene saltata. Una quantità diversa per la stessa coppia blocca l’import. Per lo storico, una query unisce vendite e catalogo, moltiplica le unità per il prezzo e somma per categoria. Questo è il passaggio dal CSV a un risultato verificabile.
+Prendiamo P002. Il 1° gennaio lo storico riporta 16 penne vendute. Per SQLite la chiave di quella riga è la coppia data e prodotto. Se un nuovo file porta quella quantità a 17, l’import si ferma prima di scrivere. Il report indica la coppia e le due quantità. Anche un giorno mancante blocca l’import. Un giorno senza vendite va registrato con uno zero, perché entra comunque nel denominatore della media. Per calcolare il fatturato, SQLite usa la chiave del prodotto per unire vendite e catalogo. Per quella riga moltiplica 16 unità per 80 centesimi. Il raggruppamento per categoria somma quei 12 euro e 80 al fatturato di Stationery.
 
 ## 4. Shared demand across scenarios · 2:35–3:25
 
-Per la domanda futura prendiamo la media storica giornaliera di ciascun prodotto. Per P001 abbiamo 733 unità vendute in 90 giorni, quindi una media di circa 8,14. La distribuzione di Poisson genera conteggi interi attorno a quella media. Con il seed 2026 NumPy costruisce una matrice con 60 righe, una per giorno, e otto colonne, una per prodotto. Generiamo questa matrice una sola volta. Il giorno 12, per esempio, ciascuna politica vede esattamente la stessa domanda di P001. Questo rende leggibili le differenze di stock, vendite e costi. Le ipotesi sono medie costanti, domande indipendenti e vendite storiche rappresentative della domanda.
+P001 ha venduto 733 unità in 90 giorni, quindi stimiamo una media di circa 8,14 unità al giorno. La distribuzione di Poisson usa questa media per estrarre ogni volta un numero intero, che può essere più alto o più basso. NumPy costruisce una matrice di 60 giorni per otto prodotti. Ciascuna cella rappresenta la domanda prima di sapere quanto stock sarà disponibile. Lo stesso valore va a tutte e quattro le configurazioni. Se due scenari registrano un numero diverso di vendite per quella cella, possiamo attribuire la differenza allo stock prodotto dalle loro decisioni precedenti.
 
 ## 5. Four days of stock and orders · 3:25–4:35
 
@@ -32,25 +32,25 @@ Questa tabella riprende un test calcolato a mano. C’è un prodotto, partiamo d
 
 ## 6. Orders under the 300-unit limit · 4:35–5:30
 
-Quando più prodotti sono sotto soglia, gli ordini richiesti possono superare lo spazio disponibile. Supponiamo che a fine giornata ci siano 240 unità a scaffale. Restano 60 posti e, con la politica a quantità fissa, due prodotti chiedono 40 pezzi ciascuno. Serviamo il primo in graduatoria con 40 e il secondo con 20. Domattina iniziamo con 300 unità. Le due graduatorie sono ID crescente e margine unitario decrescente, con l’ID come spareggio. Per esempio, P003 ha un margine di 40 centesimi, P008 di sei euro. Con la priorità per margine P008 passa davanti. Anche un ordine parziale ha un costo fisso. Gli ordini dell’ultima sera risultano già addebitati e ancora in arrivo.
+Al giorno uno della demo, con fixed quantity, quattro prodotti scendono sotto soglia e chiedono 40 unità ciascuno. A fine giornata sono rimaste 222 unità in magazzino. Dei 160 pezzi richiesti, quindi, ne possono entrare solo 78. Con priorità per ID, P005 riceve tutti i suoi 40 pezzi e P006 i 38 rimanenti. Con priorità per margine, i primi 40 vanno a P008, che ha un margine unitario di sei euro, e 38 vanno ancora a P006. Partiamo dalla stessa giacenza e usiamo tutti i posti in entrambi i casi. Cambia quale prodotto avrà merce disponibile la mattina successiva. Un ordine parziale paga lo stesso costo fisso di un ordine intero.
 
 ## 7. CLI demo and outputs · 5:30–6:55
 
-*[Demo. Usa il terminale già aperto. Esegui import due volte, summary e run. Mostra poi il CSV di confronto già aperto.]*
+*[Demo. Esegui import due volte, summary e run. Dopo run, mostra la prima riga di daily_simulation.csv.]*
 
-La configurazione della demo è quella storage. Parto da un database vuoto. Il primo import legge otto prodotti e registra 720 vendite giornaliere. Ripeto lo stesso comando: ora le 720 righe risultano già presenti. Poi il comando summary interroga lo storico. Possiamo vedere, per esempio, che Stationery totalizza 3.452 euro e 50. Con run il programma riparte dalla validazione e produce le quattro simulazioni. Nel terminale vediamo subito risultato operativo e unità perse. Nel CSV delle policy troviamo anche tasso di servizio, giacenza finale e ordini in arrivo. Il CSV giornaliero ha 1.920 righe, una per ciascuna combinazione di scenario, giorno e prodotto. Per risalire a un risultato aggregato possiamo partire da una riga di quel file.
+Parto da un database vuoto. Il primo import aggiunge 720 righe e il secondo zero. Dopo il riepilogo storico lancio run e apro la prima riga di daily simulation. È P001, giorno uno, con fixed quantity e priorità per ID. Parte con 40 pezzi, ne vende nove e chiude a 31. Il costo di giacenza è due centesimi per ciascuna delle 31 unità, quindi 62 centesimi. Da 22 euro e 50 di ricavi sottraiamo 10 euro e 80 di costo del venduto e la giacenza. Rimangono 11 euro e 8 centesimi. Il risultato operativo del negozio somma valori come questo per tutti i prodotti e i giorni della stessa simulazione.
 
 ## 8. Operating profit by scenario · 6:55–7:55
 
-Tutti gli scenari della demo ricevono le stesse 2.655 unità di domanda. Con priorità per ID, order up to raggiunge 2.775 euro e perde 15 unità. Fixed quantity arriva a 2.770 euro e 48 e ne perde nove. Il vantaggio di 4 euro e 52 viene dal risparmio di 15 euro sui costi d’ordine, ridotto dal maggior costo di giacenza e dal margine lordo inferiore. Nello stesso esperimento la priorità per margine peggiora entrambe le politiche. In order up to si passa da 15 a 171 unità perse. Il prodotto P003 ne spiega 115: il suo margine basso lo fa aspettare fino alla fine della graduatoria. Questo collega il risultato del negozio alla scelta che facciamo su ogni singolo ordine.
+Con priorità per ID, order up to guadagna 4 euro e 52 in più di fixed quantity, pur perdendo sei vendite in più. Il conto si ricostruisce in tre voci. Risparmia 15 euro sugli ordini, spende 6 euro e 58 in più in giacenza e realizza 3 euro e 90 in meno di margine lordo. L’effetto della regola di allocazione è più grande. Per order up to, passando dall’ID al margine, le unità perse salgono da 15 a 171. Da solo, P003 passa da zero a 115 unità perse. P008, che con la regola per margine ha priorità, soddisfa tutte le sue 32 richieste con entrambe le regole.
 
 ## 9. Results across 100 seeds · 7:55–9:05
 
-Abbiamo ripetuto il confronto sui seed da zero a 99, lasciando fissi il catalogo, l’orizzonte, i costi e la capacità. Per ogni seed abbiamo rigenerato la domanda una sola volta e l’abbiamo condivisa tra gli scenari, come nella demo. La priorità per ID ha dato un risultato operativo più alto di quella per margine in tutti i 100 confronti per fixed quantity e in tutti i 100 per order up to. Tra le due politiche con priorità per ID, fixed quantity vince 51 volte, order up to 48 e una volta pareggiano. Questo spiega come leggere il vantaggio di 4 euro e 52 del seed 2026. Nei nostri dati, la preferenza per una regola di allocazione è stabile tra le simulazioni. Il risultato tra le due politiche è molto più sensibile alla domanda generata. L’esperimento varia la casualità all’interno dello stesso modello.
+Abbiamo cambiato il seed cento volte, mantenendo fissi catalogo, costi e capacità. La priorità per ID ha ottenuto un risultato operativo superiore a quella per margine in tutti i confronti, con entrambe le politiche. Con la priorità per ID, invece, fixed quantity vince 51 volte, order up to 48 e una volta pareggiano. Conta anche di quanto cambia il risultato. Nelle 100 simulazioni il divario fra le due politiche va da un vantaggio di 45 euro e 44 per fixed quantity a un vantaggio di 29 euro e 12 per order up to. Per questo catalogo darei più peso alla scelta della regola di allocazione. Per scegliere la politica valuterei insieme il risultato operativo e le vendite perse.
 
 ## 10. Limits of the model · 9:05–10:00
 
-Il modello assume che lo storico rappresenti la domanda: se il negozio avesse avuto stockout, le medie sarebbero distorte verso il basso. La Poisson indipendente a media costante semplifica il confronto, ma perde stagionalità, picchi settimanali e legami tra prodotti. Inoltre, i prezzi, i costi e il tempo di consegna restano fissi. Per verificare quanto il risultato regga, il passo successivo è usare periodi storici diversi e variare la capacità, oltre ai seed. Per questo catalogo possiamo difendere la priorità per ID tra le due regole testate. La scelta fra le due politiche richiede di esplicitare il peso che il negozio dà al servizio e al risultato operativo. Il valore del progetto è poter ricostruire quella scelta, dalle vendite storiche fino al singolo ordine. Grazie.
+Il primo limite è nello storico. Se il negozio esaurisce un prodotto a metà giornata, le vendite di quel giorno misurano soltanto ciò che ha potuto servire. La media sottostima così la domanda. Registrare i giorni di stockout ci permetterebbe di identificare quelle osservazioni. Il secondo limite è una sola media per prodotto, anche nei giorni della settimana con volumi diversi. Come verifica successiva, confronterei le due regole a 270, 300 e 350 unità di capacità, mantenendo la stessa domanda in ciascun confronto. Se a 350 unità il limite interviene di rado, mi aspetto che cambi meno l’ordine assegnato ai singoli prodotti. Questo ci direbbe quanto valore aggiunge la graduatoria quando lo spazio è scarso. Grazie.
 
 ## Preparazione della demo
 
@@ -71,7 +71,7 @@ python -m inventory_simulator --config "$CONFIG" summary
 python -m inventory_simulator --config "$CONFIG" run
 ```
 
-Apri `$DEMO_DIR/results/storage/policy_comparison.csv` dopo il comando `run`. Se il tempo della demo è stretto, mostra i [risultati già salvati](inventory_student_sample_files/results/storage/policy_comparison.csv). Il primo import deve mostrare 720 righe nuove, il secondo zero.
+Mostra la prima riga con `head -n 2 "$DEMO_DIR/results/storage/daily_simulation.csv"` oppure apri lo stesso file in un foglio di calcolo. Se il tempo è stretto, usa il [CSV giornaliero già salvato](inventory_student_sample_files/results/storage/daily_simulation.csv). Il primo import deve mostrare 720 righe nuove, il secondo zero.
 
 ## Riproduzione del confronto su 100 seed
 
@@ -102,6 +102,7 @@ margin_rule = "unit_margin_descending"
 rule_wins = {policy.name: 0 for policy in settings.policies}
 policy_wins = {policy.name: 0 for policy in settings.policies}
 ties = 0
+profit_gaps = []
 
 for seed in range(100):
     demand = generate_demand(catalogue.mean_demand, settings.days, seed)
@@ -118,6 +119,7 @@ for seed in range(100):
 
     fixed = scores["fixed_quantity", id_rule]
     upto = scores["order_up_to", id_rule]
+    profit_gaps.append(upto - fixed)
     if fixed > upto:
         policy_wins["fixed_quantity"] += 1
     elif upto > fixed:
@@ -127,5 +129,6 @@ for seed in range(100):
 
 print("ID rule wins:", rule_wins)
 print("Policy wins under the ID rule:", policy_wins, "| ties:", ties)
+print("Order up to minus fixed quantity, in cents:", min(profit_gaps), max(profit_gaps))
 PY
 ```
