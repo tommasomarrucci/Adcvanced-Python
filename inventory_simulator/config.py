@@ -46,12 +46,22 @@ def settings_as_text(settings: Settings) -> str:
     Paths and policies are turned into strings so the text is easy to read,
     e.g. {'config_path': '/.../storage.toml', ..., 'seed': 2026, ...}.
     """
-    values = settings._asdict()
-    for key in values:
-        if isinstance(values[key], Path):
-            values[key] = str(values[key])
-    values["policies"] = [str(policy) for policy in settings.policies]
-    values["allocation_rules"] = list(settings.allocation_rules)
+    values = {
+        "config_path": str(settings.config_path),
+        "scenario": settings.scenario,
+        "products_path": str(settings.products_path),
+        "sales_path": str(settings.sales_path),
+        "database_path": str(settings.database_path),
+        "output_dir": str(settings.output_dir),
+        "days": settings.days,
+        "seed": settings.seed,
+        "holding_cost_cents": settings.holding_cost_cents,
+        "order_cost_cents": settings.order_cost_cents,
+        "policies": [str(policy) for policy in settings.policies],
+        "extension": settings.extension,
+        "storage_capacity": settings.storage_capacity,
+        "allocation_rules": list(settings.allocation_rules),
+    }
     return str(values)
 
 

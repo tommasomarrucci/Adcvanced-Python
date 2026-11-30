@@ -54,13 +54,17 @@ inherits from `ValueError`.
 | `products` | `product_id` | prices and costs in cents, `CHECK` > 0; stock `CHECK` >= 0 |
 | `historical_sales` | (`sale_date`, `product_id`) | foreign key to products; the key makes duplicate imports impossible |
 | `simulation_runs` | `run_id` | policy and its parameters, allocation rule, capacity, seed, days, RNG method, NumPy version, the full effective configuration as text |
-| `daily_results` | (`run_id`, `day`, `product_id`) | foreign keys to both tables, `ON DELETE CASCADE` from runs; `CHECK (units_sold + lost_sales = demand)` and `CHECK (stock_end = stock_start - units_sold)` |
+| `daily_results` | (`run_id`, `day`, `product_id`) | foreign keys to runs and products, with checks that sales plus lost sales equal demand and that end stock equals start stock minus sales |
 
 SQL values go through `?` or `:name` parameters. The import checks the stored history
-and writes the new records in one transaction. If a stored product-date pair is missing
-from the configured CSV or has a different quantity, the import fails with a validation
-report. New datasets can use a separate database path in TOML. The comparison saves
-its runs together in a second transaction. The exports query the IDs of those runs.
+and writes the new records in one transaction. It uses a set of stored product IDs
+to choose between `INSERT` and `UPDATE` and a set of stored product-date pairs to
+skip repeat sales. If a stored pair is missing from the configured CSV or has a
+different quantity, the import fails with a validation report. New datasets can use a
+separate database path in TOML. The comparison saves its runs together in a second
+transaction. When replacing a run, it deletes the daily rows first and the run second.
+Two loops over days and products build the SQLite rows from the NumPy arrays.
+The exports query the IDs of the saved runs.
 The `runs` command lists the complete history. The CLI closes the connection in a
 `finally` block.
 

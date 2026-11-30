@@ -93,7 +93,7 @@ def allocate_capacity(requested: np.ndarray, free_capacity: int, priority: list[
     Products are served in priority order. Each gets its full request if it fits,
     otherwise whatever space is left. Nobody gets more than they asked for.
     """
-    allocated = np.zeros_like(requested)
+    allocated = np.zeros(requested.shape, dtype=requested.dtype)
     remaining = free_capacity
     for i in priority:
         allocated[i] = min(int(requested[i]), remaining)
@@ -171,10 +171,11 @@ def simulate(
             raise ValueError("initial stock exceeds the storage capacity")
         priority = allocation_priority(catalogue, storage.rule)
 
-    stock_start = np.zeros((days, n_products), dtype=np.int64)
-    units_sold = np.zeros_like(stock_start)
-    stock_end = np.zeros_like(stock_start)
-    orders = np.zeros_like(stock_start)
+    shape = (days, n_products)
+    stock_start = np.zeros(shape, dtype=np.int64)
+    units_sold = np.zeros(shape, dtype=np.int64)
+    stock_end = np.zeros(shape, dtype=np.int64)
+    orders = np.zeros(shape, dtype=np.int64)
 
     stock = catalogue.initial_stock.copy()
     arriving = np.zeros(n_products, dtype=np.int64)  # nothing is on order on day 1

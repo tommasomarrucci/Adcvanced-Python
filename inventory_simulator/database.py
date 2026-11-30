@@ -9,8 +9,6 @@ together or rolled back.
 import sqlite3
 from pathlib import Path
 
-import numpy as np
-
 from .simulation import SimulationResult
 from .validation import ProductRecord, SaleRecord
 
@@ -62,7 +60,7 @@ CREATE TABLE IF NOT EXISTS daily_results (
     holding_cost_cents  INTEGER NOT NULL,
     ordering_cost_cents INTEGER NOT NULL,
     PRIMARY KEY (run_id, day, product_id),
-    FOREIGN KEY (run_id) REFERENCES simulation_runs(run_id) ON DELETE CASCADE,
+    FOREIGN KEY (run_id) REFERENCES simulation_runs(run_id),
     FOREIGN KEY (product_id) REFERENCES products(product_id),
     CHECK (units_sold + lost_sales = demand),
     CHECK (stock_end = stock_start - units_sold)
@@ -120,25 +118,47 @@ def import_records(
     catalogue file is the current price list). Sales rows that are already stored
     are skipped, so importing the same file twice adds nothing.
     """
-    # Update the existing catalogue row in place so sales keep their product link.
-    connection.executemany(
-        """
-        INSERT INTO products (product_id, name, category, purchase_cost_cents,
-                              selling_price_cents, initial_stock)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT (product_id) DO UPDATE SET
-            name = excluded.name,
-            category = excluded.category,
-            purchase_cost_cents = excluded.purchase_cost_cents,
-            selling_price_cents = excluded.selling_price_cents,
-            initial_stock = excluded.initial_stock
-        """,
-        products,
-    )
+    stored_ids = {row["product_id"] for row in connection.execute(
+        "SELECT product_id FROM products"
+    )}
+    for product in products:
+        if product.product_id in stored_ids:
+            # Update in place so existing sales keep their product link.
+            connection.execute(
+                """
+                UPDATE products
+                SET name = ?, category = ?, purchase_cost_cents = ?,
+                    selling_price_cents = ?, initial_stock = ?
+                WHERE product_id = ?
+                """,
+                (product.name, product.category, product.purchase_cost_cents,
+                 product.selling_price_cents, product.initial_stock, product.product_id),
+            )
+        else:
+            connection.execute(
+                """
+                INSERT INTO products (product_id, name, category, purchase_cost_cents,
+                                      selling_price_cents, initial_stock)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                product,
+            )
+            stored_ids.add(product.product_id)
+
+    stored_pairs = {
+        (row["sale_date"], row["product_id"])
+        for row in connection.execute("SELECT sale_date, product_id FROM historical_sales")
+    }
+    new_sales = []
+    for sale in sales:
+        pair = (sale.sale_date, sale.product_id)
+        if pair not in stored_pairs:
+            new_sales.append(sale)
+            stored_pairs.add(pair)
     cursor = connection.executemany(
-        "INSERT OR IGNORE INTO historical_sales (sale_date, product_id, units_sold) "
+        "INSERT INTO historical_sales (sale_date, product_id, units_sold) "
         "VALUES (?, ?, ?)",
-        sales,
+        new_sales,
     )
     return cursor.rowcount
 
@@ -251,7 +271,8 @@ def save_run(
 
     Call this inside `with connection:` so all runs of a comparison are saved together.
     """
-    # ON DELETE CASCADE removes the old daily rows together with the old run.
+    # Remove the daily rows before their parent run so the foreign key stays valid.
+    connection.execute("DELETE FROM daily_results WHERE run_id = ?", (run["run_id"],))
     connection.execute("DELETE FROM simulation_runs WHERE run_id = ?", (run["run_id"],))
     connection.execute(
         """
@@ -263,22 +284,35 @@ def save_run(
         """,
         run,
     )
-    # Stack the ten (days, products) arrays into one (days, products, 10) array, in
-    # the column order of the table. .tolist() gives plain Python ints for sqlite3.
-    values = np.stack(
-        [
-            result.stock_start, result.demand, result.units_sold, result.lost_sales,
-            result.stock_end, result.orders, result.revenue_cents, result.cogs_cents,
-            result.holding_cost_cents, result.ordering_cost_cents,
-        ],
-        axis=2,
-    ).tolist()
+    # SQLite expects Python integers, so convert each value as the row is built.
     rows = []
-    for day, day_values in enumerate(values, start=1):
-        for product_id, product_values in zip(product_ids, day_values):
-            rows.append((run["run_id"], day, product_id, *product_values))
+    for day_index in range(result.demand.shape[0]):
+        for product_index, product_id in enumerate(product_ids):
+            rows.append((
+                run["run_id"],
+                day_index + 1,
+                product_id,
+                int(result.stock_start[day_index, product_index]),
+                int(result.demand[day_index, product_index]),
+                int(result.units_sold[day_index, product_index]),
+                int(result.lost_sales[day_index, product_index]),
+                int(result.stock_end[day_index, product_index]),
+                int(result.orders[day_index, product_index]),
+                int(result.revenue_cents[day_index, product_index]),
+                int(result.cogs_cents[day_index, product_index]),
+                int(result.holding_cost_cents[day_index, product_index]),
+                int(result.ordering_cost_cents[day_index, product_index]),
+            ))
     connection.executemany(
-        "INSERT INTO daily_results VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows
+        """
+        INSERT INTO daily_results (
+            run_id, day, product_id, stock_start, demand, units_sold, lost_sales,
+            stock_end, order_quantity, revenue_cents, cogs_cents, holding_cost_cents,
+            ordering_cost_cents
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        rows,
     )
 
 
