@@ -7,6 +7,11 @@ catalogue and 90 days of sales into SQLite, summarises the history with SQL, sim
 Our extension is **B, storage constraint**: total stock is limited to 300 units, and we
 compare two rules for sharing the free space between product orders.
 
+## Presentation
+
+- [Five-minute slides](Inventory_Profitability_Simulator.pptx) · [PDF](Inventory_Profitability_Simulator.pdf) · [Presentation guide](PRESENTATION.md)
+- [Ten-minute slides with speaker notes](Inventory_Profitability_Simulator_10_Min.pptx) · [PDF](Inventory_Profitability_Simulator_10_Min.pdf) · [Italian script and demo instructions](PRESENTATION_10_MIN.md)
+
 ## Requirements
 
 - Python 3.11 or newer (we use `tomllib`). Tested with Python 3.14.7.
