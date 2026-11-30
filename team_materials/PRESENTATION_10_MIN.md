@@ -54,7 +54,7 @@ Il primo limite è nello storico. Se il negozio esaurisce un prodotto a metà gi
 
 ## Preparazione della demo
 
-Esegui i comandi dalla radice del repository, con l’ambiente Python attivo. Prepara una copia temporanea del campione, così puoi provare la presentazione con un database vuoto ogni volta.
+Esegui i comandi dalla cartella [submission](../submission/), con l’ambiente Python attivo. Prepara una copia temporanea del campione, così puoi provare la presentazione con un database vuoto ogni volta.
 
 ```sh
 DEMO_DIR=$(mktemp -d)
@@ -71,11 +71,11 @@ python -m inventory_simulator --config "$CONFIG" summary
 python -m inventory_simulator --config "$CONFIG" run
 ```
 
-Mostra la prima riga con `head -n 2 "$DEMO_DIR/results/storage/daily_simulation.csv"` oppure apri lo stesso file in un foglio di calcolo. Se il tempo è stretto, usa il [CSV giornaliero già salvato](inventory_student_sample_files/results/storage/daily_simulation.csv). Il primo import deve mostrare 720 righe nuove, il secondo zero.
+Mostra la prima riga con `head -n 2 "$DEMO_DIR/results/storage/daily_simulation.csv"` oppure apri lo stesso file in un foglio di calcolo. Se il tempo è stretto, usa il [CSV giornaliero già salvato](../submission/inventory_student_sample_files/results/storage/daily_simulation.csv). Il primo import deve mostrare 720 righe nuove, il secondo zero.
 
 ## Riproduzione del confronto su 100 seed
 
-Dalla radice del repository:
+Dalla cartella `submission/`:
 
 ```sh
 python - <<'PY'

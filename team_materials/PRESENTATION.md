@@ -1,14 +1,14 @@
 # Guida completa per la presentazione PowerPoint
 
-Copione e sequenza della demo per le cinque slide di `Inventory_Profitability_Simulator.pptx`. Durata totale: cinque minuti.
+Copione e sequenza della demo per la [presentazione ufficiale](../submission/Inventory_Profitability_Simulator.pptx). Durata totale di cinque minuti.
 
 ## 1. Preparazione
 
 ### Materiale da tenere aperto
 
-Apri PowerPoint e prepara anche un terminale con la cartella del progetto come directory corrente. I risultati mostrati sotto provengono dalla configurazione `inventory_student_sample_files/config/storage.toml`, seed 2026, 60 giorni e capacità di 300 unità.
+Apri PowerPoint e prepara il terminale nella cartella [submission](../submission/). I risultati mostrati sotto provengono dalla configurazione `inventory_student_sample_files/config/storage.toml`, seed 2026, 60 giorni e capacità di 300 unità.
 
-Dopo aver attivato l’ambiente dal README, usa questi comandi dalla cartella del progetto. Per mostrare il primo e il secondo import in aula, parti da un database vuoto, impostando in TOML un nuovo percorso per `files.database` se serve.
+Dopo aver attivato l’ambiente seguendo il [README](../submission/README.md), usa questi comandi da `submission/`. Per mostrare il primo e il secondo import in aula, parti da un database vuoto, impostando in TOML un nuovo percorso per `files.database` se serve.
 
 ```sh
 CONFIG=inventory_student_sample_files/config/storage.toml
