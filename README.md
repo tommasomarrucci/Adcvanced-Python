@@ -11,3 +11,23 @@ With the dependencies installed, run the test suite from the repository root usi
 cd submission
 python -m tests.run_tests
 ```
+
+## Windows demo
+
+From `submission/`, prepare a fresh demo in PowerShell.
+
+```powershell
+$DEMO_DIR = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $DEMO_DIR | Out-Null
+Copy-Item -Path "inventory_student_sample_files/config", "inventory_student_sample_files/data" -Destination $DEMO_DIR -Recurse
+$CONFIG = Join-Path $DEMO_DIR "config/storage.toml"
+```
+
+Run these commands one at a time in the same terminal.
+
+```powershell
+python -m inventory_simulator --config "$CONFIG" import
+python -m inventory_simulator --config "$CONFIG" import
+python -m inventory_simulator --config "$CONFIG" run
+Invoke-Item (Join-Path $DEMO_DIR "results/storage/policy_comparison.csv")
+```
