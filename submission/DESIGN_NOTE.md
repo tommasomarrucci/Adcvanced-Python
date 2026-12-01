@@ -158,6 +158,7 @@ and horizon, incompatible stored sales, and malformed CSV and TOML input.
 | MAIA TRUBIANO | | |
 | TOMMASO MARRUCCI | | |
 | HADRIEN RAYMOND JULIEN GIRAL--GHATTAS | | |
+| IPPOLITO INCISA DELLA ROCCHETTA | | |
 
 Shared design decisions: storage extension; integer cents; one shared demand array per
 comparison; refuse conflicting re-imports rather than overwrite history; run ids that
